@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sdc-training-scheduled-messages-v40';
+const CACHE_NAME = 'sdc-training-load-history-fix-v41';
 
 const APP_SHELL = [
   './',

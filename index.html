@@ -5775,7 +5775,7 @@ function openAppointmentHistory(){
 
 // History is captured atomically by the database when a workout load changes.
 DATA_TABLES.push('exercise_load_history');
-BACKUP_FIELDS.exercise_load_history=['id','client_id','client_user_id','exercise_name','exercise_key','load','recorded_at'];
+BACKUP_FIELDS.exercise_load_history=['id','client_id','client_user_id','exercise_name','exercise_key','load','recorded_at','suppressed_at'];
 let loadProgressRows=[],loadProgressActor='',loadProgressPending=null,loadProgressEpoch=-1;
 let loadHistoryExercise='';
 const loadSaveChains=new Map();
@@ -5819,7 +5819,7 @@ const loadDiscardBase=discardPrivateState;
 discardPrivateState=function(...args){loadProgressRows=[];loadProgressActor="";loadProgressEpoch=-1;loadProgressPending=null;loadHistoryExercise="";return loadDiscardBase(...args);};
 
 const trainerProgressOverviewBase=clientOverview;
-clientOverview=function(cid){const base=trainerProgressOverviewBase(cid);if(session?.role!=='trainer')return base;return `<section class="section"><h2>Progressi carichi</h2><p>Progressione media percentuale e storico dei singoli esercizi.</p><button class="btn blue" onclick="openTrainerLoadProgress('${cid}')">Apri progressi carichi</button></section>`+base;};
+clientOverview=function(cid){const base=trainerProgressOverviewBase(cid);if(session?.role!=='trainer')return base;return `<section class="section"><h2>Progressi carichi</h2><p>Progressione media percentuale e storico dei singoli esercizi.</p><button class="btn blue" onclick="openTrainerLoadProgress('${cid}')">Apri progressi carichi</button><button class="btn" onclick="restoreSuppressedLoads('${cid}',this)">Ripristina ripetizioni archiviate</button></section>`+base;};
 async function openTrainerLoadProgress(cid){
  requireTrainer();const c=db.clients.find(c=>String(c.id)===String(cid));if(!c)return;
  showSheetPage(`<div class="sdc-note-header"><button class="btn" onclick="openTrainerClientProfile('${c.id}',true)">‹ Profilo cliente</button><div><div class="page-kicker">Progressi carichi</div><h2>${esc(c.name)}</h2></div></div><div id="trainerLoadProgressContent" role="status">Caricamento…</div>`);
@@ -5832,6 +5832,15 @@ async function toggleTrainerLoadHistory(exId){
  node.hidden=!node.hidden;button.setAttribute('aria-expanded',String(!node.hidden));if(node.hidden)return;node.innerHTML='Caricamento…';const revision=modalRevision;
  try{const rows=await fetchLoadProgress(ex.clientId,true);if(revision!==modalRevision)return;const target=document.getElementById('trainerLoadHistory_'+exId);if(target&&!target.hidden)target.innerHTML=loadHistoryMarkup(rows,ex.exercise);}
  catch(error){if(revision===modalRevision){const target=document.getElementById('trainerLoadHistory_'+exId);if(target)target.textContent='Storico non disponibile. Chiudi e riapri per riprovare.';}}
+}
+
+async function restoreSuppressedLoads(cid,button){
+ if(button.disabled)return;
+ try{requireTrainer();if(!db.clients.some(c=>String(c.id)===String(cid)))throw Error('Cliente non disponibile.');if(!confirm('Ripristinare le registrazioni archiviate per questo cliente? Le ripetizioni torneranno visibili nello storico.'))return;
+ button.disabled=true;const epoch=authEpoch,actor=activeActor,revision=modalRevision;
+ const {data,error}=await sb.rpc('sdc_restore_suppressed_loads',{p_client:cid});if(error)throw error;currentRead(epoch,actor);loadProgressActor='';
+ if(revision===modalRevision){await openTrainerLoadProgress(cid);alert(Number(data)>0?Number(data)+' registrazioni ripristinate.':'Nessuna registrazione archiviata per questo cliente.');}
+ }catch(error){alert('Ripristino non riuscito: '+error.message);}finally{button.disabled=false;}
 }
 
 let workoutCopyDraft=null,workoutCopyBusy=false,workoutCopyPreviewVersion=0;
