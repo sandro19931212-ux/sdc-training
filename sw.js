@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sdc-training-training-calendar-v48';
+const CACHE_NAME = 'sdc-training-broadcast-v49';
 
 const APP_SHELL = [
   './',

@@ -3656,7 +3656,7 @@ function trainer(){
         <div class="card stat action-card sdc-trainer-stat-card" onclick="setTrainerPage('payments')"><span class="sdc-trainer-stat-ico">${TRAINER_DASH_ICONS.payments}</span><b>${db.payments.length}</b><span>Pagamenti</span></div>
       </div>
 
-      ${dashboardTasks()}<div class="actions trainer-actions-compact">
+      ${dashboardTasks()}<div class="actions trainer-actions-compact"><button class="btn" onclick="openBroadcastMessages()">Messaggio a tutti</button>
         <button class="btn blue" onclick="clientForm()">＋ Nuovo cliente</button>
         <button class="btn" onclick="setTrainerPage('appointments')">Appuntamenti</button>
       </div>
@@ -6197,6 +6197,36 @@ BACKUP_FIELDS.clients.push('training_tracking_started_on');
 BACKUP_FIELDS.client_training_targets=['id','client_id','client_user_id','week_start','goal','active_days','updated_at'];
 BACKUP_FIELDS.client_training_logs=['id','client_id','client_user_id','training_date','workout_day','recorded_at','deleted_at'];
 window.addEventListener('focus',()=>{if(session?.role==='client')refreshTrainingClient();});
+
+let broadcastDraft=null;
+async function openBroadcastMessages(){
+ requireTrainer();broadcastDraft=null;
+ showSheetPage('<div class="sdc-note-header"><button class="btn" onclick="closeModal()">‹ Dashboard</button><h2>Messaggio a tutti</h2></div><button class="btn blue" onclick="broadcastForm()">＋ Nuovo messaggio a tutti</button><button class="btn" onclick="openBroadcastMessages()">Aggiorna stati</button><div id="broadcastHistory" role="status">Caricamento…</div>');
+ const epoch=authEpoch,actor=activeActor,revision=modalRevision;
+ try{const [schedules,deliveries]=await Promise.all([readRows('client_message_schedules',false),readRows('client_message_deliveries',false)]);currentRead(epoch,actor);if(revision!==modalRevision)return;
+ const groups=new Map();for(const row of schedules){if(!row.broadcast_id)continue;if(!groups.has(row.broadcast_id))groups.set(row.broadcast_id,[]);groups.get(row.broadcast_id).push(row);}
+ document.getElementById('broadcastHistory').innerHTML=[...groups.values()].sort((a,b)=>b[0].created_at.localeCompare(a[0].created_at)).map(rows=>{const statuses=rows.map(s=>({s,d:deliveries.find(d=>d.schedule_id===s.id&&d.revision===s.revision&&d.cycle===0)})),read=statuses.filter(x=>x.d?.read_at).length;return `<section class="section sdc-message-card"><small>${esc(messageStamp(rows[0].created_at))}</small><div class="sdc-message-body">${esc(rows[0].body)}</div><p><strong>${read} di ${rows.length} confermati come letti</strong></p><details><summary>Destinatari e conferme di lettura</summary>${statuses.map(({s,d})=>`<div class="row"><div><strong>${esc(db.clients.find(c=>String(c.id)===String(s.client_id))?.name||'Cliente archiviato')}</strong><small>${esc(d?messageStatus(d):'Da aprire')}${s.deleted_at?' · Messaggio eliminato':!s.active?' · Sospeso':''}</small></div></div>`).join('')}</details></section>`;}).join('')||'<p>Nessun messaggio inviato a tutti.</p>';
+ }catch(e){if(epoch===authEpoch&&revision===modalRevision)document.getElementById('broadcastHistory').textContent='Non riesco a leggere gli invii. Premi Aggiorna stati.';}
+}
+function broadcastForm(){
+ requireTrainer();const text=broadcastDraft?.body||'';
+ showSheetPage(`<div class="sdc-note-header"><button class="btn" onclick="openBroadcastMessages()">‹ Messaggi</button><h2>Messaggio a tutti</h2></div><p>Il messaggio raggiunge tutti i clienti con accesso attivo, sia mensili sia nell’elenco Clienti. Comparirà quando apriranno l’app. Nessun cliente vede gli altri destinatari.</p><label>Testo<textarea id="broadcastText" rows="8" maxlength="4000" placeholder="Scrivi l’avviso per i tuoi clienti">${esc(text)}</textarea></label><p id="broadcastStatus" role="status"></p><button class="btn blue" onclick="previewBroadcast(this)">Anteprima e destinatari</button>`);
+}
+async function previewBroadcast(button){
+ if(button.disabled)return;button.disabled=true;const epoch=authEpoch,actor=activeActor,revision=modalRevision;
+ try{requireTrainer();const body=field('broadcastText').trim();if(!body||body.length>4000)throw Error('Scrivi un messaggio, massimo 4000 caratteri.');const clients=(await readRows('clients',false)).filter(c=>!c.deleted_at&&!c.access_blocked&&c.user_id);currentRead(epoch,actor);if(revision!==modalRevision)return;if(!clients.length)throw Error('Nessun cliente con accesso attivo.');
+ broadcastDraft={id:crypto.randomUUID(),body,clients:clients.map(c=>String(c.id)).sort(),epoch,actor};
+ showSheetPage(`<div class="sdc-note-header"><button class="btn" onclick="broadcastForm()">‹ Modifica testo</button><h2>Anteprima messaggio</h2></div><div class="sdc-message-body">${esc(body)}</div><p><strong>Destinatari: ${clients.length} clienti con accesso attivo.</strong></p><details><summary>Vedi destinatari</summary>${clients.map(c=>`<p>${esc(c.name)}</p>`).join('')}</details><p>Si aprirà al prossimo accesso. Potrai vedere chi preme “Ho letto”.</p><p id="broadcastSendStatus" role="status"></p><button class="btn blue" onclick="sendBroadcast(this)">Invia a tutti (${clients.length})</button>`);
+ }catch(e){if(epoch===authEpoch&&revision===modalRevision)document.getElementById('broadcastStatus').textContent=e.message;}finally{button.disabled=false;}
+}
+async function sendBroadcast(button){
+ if(button.disabled)return;button.disabled=true;const draft=broadcastDraft,revision=modalRevision;
+ try{requireTrainer();if(!draft)throw Error('Riapri l’anteprima.');currentRead(draft.epoch,draft.actor);const {data,error}=await sb.rpc('sdc_send_broadcast',{p_id:draft.id,p_body:draft.body,p_clients:draft.clients});if(error)throw error;currentRead(draft.epoch,draft.actor);if(revision===modalRevision){await openBroadcastMessages();notifyManagement('Messaggio inviato a '+data+' clienti.');}
+ }catch(e){if(draft?.epoch===authEpoch&&revision===modalRevision)document.getElementById('broadcastSendStatus').textContent='Invio non confermato: '+e.message+' Puoi riprovare senza duplicare il messaggio.';}finally{button.disabled=false;}
+}
+const broadcastDiscardBase=discardPrivateState;
+discardPrivateState=function(...args){broadcastDraft=null;return broadcastDiscardBase(...args);};
+BACKUP_FIELDS.client_message_schedules.push('broadcast_id');
 
 loadAppTheme();
 render();
