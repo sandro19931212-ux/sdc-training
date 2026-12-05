@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sdc-training-navigation-v44';
+const CACHE_NAME = 'sdc-training-training-backfill-v45';
 
 const APP_SHELL = [
   './',
