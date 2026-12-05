@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sdc-training-consistency-v42';
+const CACHE_NAME = 'sdc-training-consistency-v43';
 
 const APP_SHELL = [
   './',
