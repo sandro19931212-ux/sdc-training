@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sdc-training-consistency-v43';
+const CACHE_NAME = 'sdc-training-navigation-v44';
 
 const APP_SHELL = [
   './',
@@ -95,6 +95,7 @@ self.addEventListener('fetch', event => {
       .catch(() => caches.match(event.request))
   );
 });
+
 
 
 
